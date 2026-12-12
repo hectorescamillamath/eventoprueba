@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Programa de conferencias</title>
+<meta name="claude:search" content="Programa interactivo de un evento académico de educación matemática. Los asistentes buscan y filtran las conferencias por día, horario, sala, temática y autor, las agrupan a su manera, ven una parrilla de horarios por sala y arman su propia agenda. Diseño tipo mapa de metro, con cada sala como una línea de color. Los organizadores pueden cargar el programa real desde un archivo CSV.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#101317,#eef1f5);--mute:light-dark(#5b6470,#9aa3ad);--line:light-dark(#e2e5e9,#262c35);--card:light-dark(#f5f6f8,#161b22);--A:#e6261f;--B:#0a5cff;--C:#ffb400;--D:#00a05a;--P:light-dark(#101317,#eef1f5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;margin:0;font-weight:800}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--B);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+.scroll{overflow-x:auto}
+.small{font-size:13px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:28px 0 8px}
+header h1{font-size:clamp(32px,6vw,52px)}
+header p{margin:8px 0 0;color:var(--mute);max-width:62ch}
+.metro{position:relative;margin:26px 0 6px;padding:0 4px}
+.metro::before{content:"";position:absolute;left:0;right:0;top:21px;height:8px;border-radius:4px;background:var(--g,var(--line))}
+.stations{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.st{background:none;border:0;padding:0;cursor:pointer;display:grid;justify-items:center;gap:6px;min-height:44px;text-align:center}
+.st i{width:30px;height:30px;border-radius:50%;background:var(--bg);border:7px solid var(--c);margin-top:10px;transition:transform .15s}
+.st b{font-size:14px;line-height:1.2}
+.st small{font-size:13px;color:var(--mute)}
+.st[aria-pressed=true] i{background:var(--c);transform:scale(1.2)}
+.st.off{opacity:.38}
+.live{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin:4px 0 0}
+.live i{width:10px;height:10px;border-radius:50%;background:var(--mute)}
+.live.ok i{background:var(--D);animation:pulse 2s infinite}
+.live.err i{background:var(--A)}
+@keyframes pulse{50%{opacity:.3}}
+</style>
+<header class="wrap">
+  <h1 id="evName">Encuentro de Educación Matemática</h1>
+  <p id="evInfo">Explora las conferencias como prefieras: por horario, sala, temática o autor. Toca una sala en la línea para filtrarla.</p>
+  <div class="metro"><div class="stations" id="stations"></div></div>
+  <p class="small" id="sampleNote">Programa de ejemplo: títulos, autores y horarios son ficticios hasta conectar la hoja de Google Sheets del evento.</p>
+  <p class="live" id="live" aria-live="polite"><i></i><span>Cargando programa…</span></p>
+</header>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row+.row{margin-top:10px}
+.search{flex:1 1 260px;min-height:44px;font-size:16px;padding:0 14px;border:2px solid var(--line);border-radius:999px;background:var(--card)}
+select{min-height:44px;font-size:16px;padding:0 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);max-width:100%}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:2px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px;font-weight:600}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:inline-flex;border:2px solid var(--ink);border-radius:999px;overflow:hidden}
+.seg button{min-height:40px;padding:0 14px;border:0;background:none;cursor:pointer;font-weight:600;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.lbl{font-size:13px;color:var(--mute);font-weight:600;margin-right:2px}
+.clear{background:none;border:0;color:var(--A);font-weight:700;cursor:pointer;min-height:40px}
+@media(min-width:900px){.bar{padding:14px 0}}
+</style>
+<section class="bar" aria-label="Filtros">
+ <div class="wrap">
+  <div class="row">
+   <input class="search" id="q" type="search" placeholder="Buscar título, autor, institución o palabra clave" aria-label="Buscar">
+   <select id="fDay" aria-label="Día"></select>
+   <select id="fTime" aria-label="Horario"></select>
+   <select id="fAuthor" aria-label="Autor"></select>
+  </div>
+  <div class="row scroll" id="themes" role="group" aria-label="Temáticas" style="flex-wrap:nowrap;padding-bottom:2px"></div>
+  <div class="row">
+   <span class="lbl">Ordenar por</span>
+   <div class="seg" id="groupBy" role="group" aria-label="Agrupar por"></div>
+   <div class="seg" id="view" role="group" aria-label="Vista"></div>
+   <span class="small" id="count" aria-live="polite"></span>
+   <button class="clear" id="clear" type="button">Limpiar filtros</button>
+  </div>
+ </div>
+</section>
+
+<style>
+main{padding:22px 0 40px}
+.grp{margin:0 0 28px}
+.grp h2{font-size:22px;display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.grp h2 i{width:16px;height:16px;border-radius:50%;flex:none;border:4px solid var(--c,var(--ink))}
+.grp h2 span{font-size:14px;color:var(--mute);font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.card{background:var(--card);border-radius:16px;padding:16px;display:grid;gap:8px;align-content:start;cursor:pointer;border:2px solid transparent}
+.card:hover{border-color:var(--line)}
+.card h3{font-size:18px;line-height:1.25}
+.meta{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:14px;color:var(--mute)}
+.room{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--ink)}
+.room::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--c)}
+.tag{font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;border:1.5px solid var(--line);justify-self:start}
+.who{font-size:15px}
+.fav{justify-self:end;background:none;border:0;cursor:pointer;min-height:44px;min-width:44px;font-size:22px;line-height:1;color:var(--mute);margin:-10px -8px -10px 0}
+.fav[aria-pressed=true]{color:var(--C)}
+.top{display:grid;grid-template-columns:1fr auto;align-items:start;gap:8px}
+.empty{padding:40px 0;text-align:center;color:var(--mute)}
+.grid{border-collapse:separate;border-spacing:6px;min-width:760px;width:100%}
+.grid th{font-size:14px;text-align:left;padding:6px 8px;white-space:nowrap}
+.grid th.r{border-bottom:6px solid var(--c)}
+.grid td{vertical-align:top;width:19%}
+.grid td .card{padding:10px;gap:4px}
+.grid td .card h3{font-size:14px}
+.grid td .who{font-size:13px}
+</style>
+<main class="wrap" id="out" aria-live="polite"></main>
+
+<style>
+dialog{border:0;border-radius:20px;padding:0;max-width:640px;width:calc(100% - 24px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.5)}
+.dl{padding:24px}
+.dl h2{font-size:clamp(24px,4vw,32px);margin:10px 0 12px}
+.dl .band{height:10px;background:var(--c)}
+.dl p{margin:10px 0}
+.close{float:right;min-height:44px;min-width:44px;border-radius:50%;border:2px solid var(--line);background:var(--bg);cursor:pointer;font-size:20px}
+.btn{min-height:44px;padding:0 18px;border-radius:999px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer}
+.btn.ghost{background:var(--bg);color:var(--ink)}
+</style>
+<dialog id="dlg"><div class="band" id="dBand"></div><div class="dl" id="dBody"></div></dialog>
+
+<style>
+footer{border-top:1px solid var(--line);padding:26px 0 50px}
+footer details{background:var(--card);border-radius:16px;padding:16px 18px}
+footer summary{font-weight:800;font-size:18px;cursor:pointer;min-height:32px}
+footer ol{padding-left:20px}
+footer code{font-size:14px;background:var(--bg);padding:1px 6px;border-radius:6px}
+textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,monospace;padding:10px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+#msg{font-weight:600}
+</style>
+<footer class="wrap">
+ <details>
+  <summary>Para organizadores: conectar la hoja de Google Sheets</summary>
+  <ol>
+   <li>Crea una hoja de Google Sheets y pega la plantilla en la celda A1 (una fila por conferencia).</li>
+   <li>Columnas: <code>dia, inicio, fin, sala, tematica, titulo, autores, institucion, resumen, tipo</code>. Horas en formato 24 h (<code>14:00</code>). Separa varios autores con punto y coma. Hasta 5 salas aparecen en la línea de colores; con más, se filtran con un menú.</li>
+   <li>En la hoja: <b>Archivo → Compartir → Publicar en la web</b>, elige la pestaña del programa y el formato <b>CSV</b>, y copia el enlace.</li>
+   <li>Pega ese enlace en <code>HOJA_CSV</code>, al comienzo del código de esta página, y súbela a GitHub Pages.</li>
+  </ol>
+  <p>Desde ese momento, los cambios en la hoja aparecen solos: la página revisa la hoja cada minuto y Google tarda unos minutos en publicar cada cambio.</p>
+  <div class="row">
+   <button class="btn ghost" id="copyTpl" type="button">Copiar plantilla</button>
+  </div>
+  <p id="msg" aria-live="polite"></p>
+  <textarea id="tpl" readonly hidden aria-label="Plantilla"></textarea>
+  <p class="small">La hoja publicada queda visible para cualquiera con el enlace: no incluyas correos, teléfonos ni otros datos privados.</p>
+ </details>
+</footer>
+
+<script>
+{
+/* ===== CONFIGURACIÓN =====
+   HOJA_CSV: enlace de Google Sheets (Archivo → Compartir → Publicar en la web → CSV).
+   Mientras esté vacío, la página muestra el programa de ejemplo. */
+const HOJA_CSV='';
+const REVISAR_CADA=60; // segundos entre revisiones de la hoja
+/* ========================= */
+const SAMPLE=[
+["Jueves","08:00","09:00","Auditorio","Planteamiento de problemas","Plantear problemas para aprender a pensar matemáticamente","Laura Méndez","Universidad del Altiplano","Conferencia inaugural sobre el planteamiento de problemas como objeto y medio de enseñanza, con ejemplos de aula en secundaria y universidad.","Plenaria"],
+["Jueves","09:15","10:00","Sala A","Tecnología y educación matemática","GeoGebra y la construcción del concepto de función","Andrés Rojas; Paula Cárdenas","Colegio Nueva Granada del Sur","Secuencia didáctica con applets dinámicos para transitar entre registros tabular, gráfico y algebraico.","Ponencia"],
+["Jueves","09:15","10:00","Sala B","Formación de profesores","Lesson study en la formación inicial de docentes","Marcela Ortiz","Universidad Pedagógica del Valle","Experiencia de estudio de clase con futuros profesores y sus efectos en el conocimiento didáctico del contenido.","Ponencia"],
+["Jueves","09:15","10:00","Sala C","Pensamiento estadístico","Datos reales en el aula: alfabetización estadística desde los ODS","Julián Herrera","Instituto Técnico Central de Oriente","Proyectos con bases de datos abiertas para desarrollar razonamiento sobre variabilidad y muestreo.","Ponencia"],
+["Jueves","09:15","10:00","Sala D","Etnomatemática","Geometría en los tejidos wayuu","Diana Epiayú; Carlos Ruiz","Universidad de la Guajira Norte","Análisis de simetrías y patrones en mochilas tradicionales como contexto para la geometría escolar.","Ponencia"],
+["Jueves","10:30","11:15","Sala A","Didáctica del cálculo","El límite intuitivo antes del épsilon-delta","Sergio Valbuena","Universidad Antonio Nariño","Propuesta de enseñanza del límite apoyada en aproximaciones numéricas y visualización dinámica.","Ponencia"],
+["Jueves","10:30","11:15","Sala B","Evaluación","Rúbricas para evaluar el razonamiento cuantitativo","Natalia Gómez; Felipe Arango","Corporación Universitaria del Norte","Diseño y validación de rúbricas analíticas para pruebas de razonamiento cuantitativo en primer semestre.","Ponencia"],
+["Jueves","10:30","11:15","Sala C","Planteamiento de problemas","De resolver a plantear: tareas abiertas en grado décimo","Héctor Ramírez","Colegio Distrital San Martín","Tareas de reformulación de problemas trigonométricos y análisis de la creatividad de los estudiantes.","Ponencia"],
+["Jueves","10:30","11:15","Sala D","Tecnología y educación matemática","Inteligencia artificial como tutor en álgebra","Valentina Prieto","Universidad Tecnológica de Occidente","Estudio exploratorio sobre el uso de asistentes conversacionales para retroalimentar procedimientos algebraicos.","Taller"],
+["Jueves","11:30","12:15","Sala A","Pensamiento estadístico","Probabilidad con simulaciones en hoja de cálculo","Ricardo Peña","Universidad del Altiplano","Simulaciones de experimentos aleatorios para confrontar intuiciones probabilísticas erróneas.","Taller"],
+["Jueves","11:30","12:15","Sala B","Formación de profesores","Creencias de docentes sobre el error en matemáticas","Liliana Torres; Marcela Ortiz","Universidad Pedagógica del Valle","Entrevistas a docentes en ejercicio sobre el papel del error en la clase y su gestión.","Ponencia"],
+["Jueves","11:30","12:15","Sala C","Didáctica del cálculo","Modelación de la razón de cambio con sensores","Jorge Castillo","Instituto Técnico Central de Oriente","Uso de sensores de movimiento para construir la derivada como razón de cambio instantánea.","Ponencia"],
+["Jueves","14:00","15:00","Auditorio","Evaluación","Evaluar el pensamiento matemático más allá de la respuesta correcta","Ana María Vélez","Universidad de los Cerros","Panorama de enfoques de evaluación formativa y del uso de producciones de los estudiantes como evidencia.","Plenaria"],
+["Jueves","15:15","16:00","Sala A","Etnomatemática","Medidas tradicionales en plazas de mercado","Óscar Muñoz","Universidad Pedagógica del Valle","Prácticas de medida no convencionales en mercados populares y su potencial para la proporcionalidad.","Ponencia"],
+["Jueves","15:15","16:00","Sala B","Tecnología y educación matemática","Animaciones matemáticas con Manim para el aula","Camila Bernal","Universidad Antonio Nariño","Producción de videos explicativos con Manim y su recepción en cursos de cálculo multivariado.","Taller"],
+["Jueves","15:15","16:00","Sala C","Planteamiento de problemas","Planteamiento de problemas y creatividad matemática en primaria","Rosa Patiño","Escuela Normal Superior del Lago","Tareas de invención de problemas aditivos y multiplicativos con niños de tercer grado.","Ponencia"],
+["Viernes","08:00","09:00","Auditorio","Tecnología y educación matemática","Educación matemática en tiempos de inteligencia artificial","Tomás Aguirre","Universidad de los Cerros","Retos y oportunidades de la IA generativa para la enseñanza, el aprendizaje y la evaluación en matemáticas.","Plenaria"],
+["Viernes","09:15","10:00","Sala A","Formación de profesores","Comunidades de práctica de profesores rurales","Edwin Salazar","Universidad del Altiplano","Trabajo colaborativo virtual entre docentes rurales para diseñar clases de geometría.","Ponencia"],
+["Viernes","09:15","10:00","Sala B","Didáctica del cálculo","Integrales dobles con superficies impresas en 3D","Héctor Ramírez; Camila Bernal","Universidad Antonio Nariño","Modelos físicos impresos para comprender el volumen bajo una superficie en cálculo multivariado.","Ponencia"],
+["Viernes","09:15","10:00","Sala C","Evaluación","Ítems de selección múltiple que revelan el razonamiento","Felipe Arango","Corporación Universitaria del Norte","Criterios para construir distractores basados en errores frecuentes y su análisis psicométrico.","Ponencia"],
+["Viernes","09:15","10:00","Sala D","Pensamiento estadístico","Gráficos engañosos en los medios: lectura crítica","Paula Cárdenas","Colegio Nueva Granada del Sur","Secuencia de clase para analizar gráficos de prensa y desarrollar ciudadanía crítica.","Taller"],
+["Viernes","10:30","11:15","Sala A","Planteamiento de problemas","Planteamiento de problemas como instrumento de evaluación","Laura Méndez; Sergio Valbuena","Universidad del Altiplano","Uso de tareas de planteamiento para valorar la comprensión conceptual de estudiantes universitarios.","Ponencia"],
+["Viernes","10:30","11:15","Sala B","Etnomatemática","Calendarios ancestrales y periodicidad","Diana Epiayú","Universidad de la Guajira Norte","Los ciclos de calendarios indígenas como contexto para las funciones periódicas.","Ponencia"],
+["Viernes","10:30","11:15","Sala D","Formación de profesores","Conocimiento especializado del profesor de matemáticas (MTSK)","Liliana Torres","Universidad Pedagógica del Valle","Análisis del conocimiento especializado puesto en juego al enseñar fracciones.","Ponencia"],
+["Viernes","11:30","12:30","Auditorio","Evaluación","Panel de cierre: hacia una evaluación con sentido","Ana María Vélez; Tomás Aguirre; Laura Méndez","Varias instituciones","Diálogo entre conferencistas sobre los retos de la evaluación en educación matemática.","Panel"]
+];
+const COLS=['dia','inicio','fin','sala','tematica','titulo','autores','institucion','resumen','tipo'];
+const PAL=['var(--P)','var(--A)','var(--B)','var(--C)','var(--D)'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+
+let T=[],rooms=[],themes=[],days=[],authors=[],roomColor={};
+let fav=new Set(store.get('eem-agenda')||[]);
+const st={q:'',day:'',time:'',author:'',rooms:new Set(),themes:new Set(),group:'hora',view:'lista'};
+
+function load(rows,isSample){
+  T=rows.map((r,i)=>{const o={};COLS.forEach((c,j)=>o[c]=String(r[j]??'').trim());o.id=norm(o.dia+o.inicio+o.sala+o.titulo).replace(/\W/g,'').slice(0,60)||'t'+i;o.aut=o.autores.split(/;/).map(s=>s.trim()).filter(Boolean);o.key=norm([o.titulo,o.autores,o.institucion,o.resumen,o.tematica,o.sala].join(' '));return o});
+  const uniq=a=>[...new Set(a)];
+  days=uniq(T.map(t=>t.dia));
+  rooms=uniq(T.map(t=>t.sala)).sort((a,b)=>(/audit|plen/i.test(b))-(/audit|plen/i.test(a))||a.localeCompare(b,'es'));
+  themes=uniq(T.map(t=>t.tematica)).sort((a,b)=>a.localeCompare(b,'es'));
+  authors=uniq(T.flatMap(t=>t.aut)).sort((a,b)=>a.localeCompare(b,'es'));
+  roomColor={};rooms.forEach((r,i)=>roomColor[r]=PAL[i%PAL.length]);
+  $('#sampleNote').hidden=!isSample;
+  if(!days.includes(st.day))st.day='';
+  if(!authors.includes(st.author))st.author='';
+  st.rooms=new Set([...st.rooms].filter(r=>rooms.includes(r)));
+  st.themes=new Set([...st.themes].filter(t=>themes.includes(t)));
+  buildControls();$('#fDay').value=st.day;$('#fAuthor').value=st.author;fillTimes();
+  if($('#fRoom'))$('#fRoom').value=st.rooms.size==1?[...st.rooms][0]:'';
+  render();
+  const d=$('#dlg');if(d.open)T.some(t=>t.id==d.dataset.id)?open(d.dataset.id):d.close();
+}
+const tKey=t=>days.indexOf(t.dia)*10000+ +t.inicio.replace(':','');
+
+function buildControls(){
+  const s=$('#stations');s.style.gridTemplateColumns=`repeat(${Math.min(rooms.length,5)},minmax(0,1fr))`;
+  $('.metro').style.display=rooms.length<=5?'':'none';
+  s.innerHTML=rooms.slice(0,5).map(r=>`<button class="st" type="button" data-room="${esc(r)}" aria-pressed="false" style="--c:${roomColor[r]}"><i></i><b>${esc(r)}</b><small>${T.filter(t=>t.sala==r).length} charlas</small></button>`).join('');
+  const grad=rooms.slice(0,5).map((r,i,a)=>`${roomColor[r]} ${i*100/a.length}% ${(i+1)*100/a.length}%`).join(',');
+  $('.metro').style.setProperty('--g',`linear-gradient(90deg,${grad})`);
+  $('#fDay').innerHTML='<option value="">Todos los días</option>'+days.map(d=>`<option>${esc(d)}</option>`).join('');
+  fillTimes();
+  $('#fAuthor').innerHTML='<option value="">Todos los autores</option>'+authors.map(a=>`<option>${esc(a)}</option>`).join('');
+  $('#themes').innerHTML=themes.map(t=>`<button class="chip" type="button" data-theme-f="${esc(t)}" aria-pressed="false" style="flex:none">${esc(t)}</button>`).join('');
+  if(rooms.length>5) $('#themes').insertAdjacentHTML('afterbegin','<select id="fRoom" aria-label="Sala" style="flex:none"><option value="">Todas las salas</option>'+rooms.map(r=>`<option>${esc(r)}</option>`).join('')+'</select>');
+}
+function fillTimes(){
+  const ts=[...new Set(T.filter(t=>!st.day||t.dia==st.day).map(t=>t.inicio+'–'+t.fin))].sort();
+  $('#fTime').innerHTML='<option value="">Todo el horario</option><option value="am">Mañana</option><option value="pm">Tarde</option>'+ts.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  $('#fTime').value=[...$('#fTime').options].some(o=>o.value==st.time)?st.time:'';st.time=$('#fTime').value;
+}
+
+function pass(t){
+  if(st.view=='agenda'&&!fav.has(t.id))return false;
+  if(st.day&&t.dia!=st.day)return false;
+  if(st.time){const h=+t.inicio.split(':')[0];if(st.time=='am'?h>=12:st.time=='pm'?h<12:t.inicio+'–'+t.fin!=st.time)return false}
+  if(st.rooms.size&&!st.rooms.has(t.sala))return false;
+  if(st.themes.size&&!st.themes.has(t.tematica))return false;
+  if(st.author&&!t.aut.includes(st.author))return false;
+  if(st.q&&!norm(st.q).split(/\s+/).every(w=>t.key.includes(w)))return false;
+  return true;
+}
+function card(t,compact){
+  return `<article class="card" data-id="${esc(t.id)}" tabindex="0" style="--c:${roomColor[t.sala]}">
+   <div class="top"><h3>${esc(t.titulo)}</h3><button class="fav" type="button" data-fav="${esc(t.id)}" aria-pressed="${fav.has(t.id)}" aria-label="Agregar a mi agenda">${fav.has(t.id)?'★':'☆'}</button></div>
+   <div class="who">${esc(t.aut.join(', '))}</div>
+   ${compact?'':`<div class="meta"><span class="room">${esc(t.sala)}</span><span>${esc(t.dia)} · ${esc(t.inicio)}–${esc(t.fin)}</span>${t.tipo?`<span>${esc(t.tipo)}</span>`:''}</div><span class="tag">${esc(t.tematica)}</span>`}
+  </article>`;
+}
+function render(){
+  document.querySelectorAll('.st').forEach(b=>{const on=st.rooms.has(b.dataset.room);b.setAttribute('aria-pressed',on);b.classList.toggle('off',st.rooms.size>0&&!on)});
+  document.querySelectorAll('[data-theme-f]').forEach(b=>b.setAttribute('aria-pressed',st.themes.has(b.dataset.themeF)));
+  $('#groupBy').innerHTML=[['hora','Horario'],['sala','Sala'],['tema','Temática'],['autor','Autor']].map(([k,l])=>`<button type="button" data-g="${k}" aria-pressed="${st.group==k}">${l}</button>`).join('');
+  $('#view').innerHTML=[['lista','Lista'],['parrilla','Parrilla'],['agenda',`Mi agenda (${fav.size})`]].map(([k,l])=>`<button type="button" data-v="${k}" aria-pressed="${st.view==k}">${l}</button>`).join('');
+  $('#groupBy').style.display=st.view=='parrilla'?'none':'';
+  const list=T.filter(pass).sort((a,b)=>tKey(a)-tKey(b));
+  $('#count').textContent=`${list.length} de ${T.length} conferencias`;
+  const out=$('#out');
+  if(!list.length){out.innerHTML=`<p class="empty">${st.view=='agenda'&&!fav.size?'Aún no tienes conferencias en tu agenda. Toca ☆ en las que quieras ver.':'Ninguna conferencia coincide con estos filtros.'}</p>`;return}
+  if(st.view=='parrilla'){
+    const rs=rooms.filter(r=>list.some(t=>t.sala==r));
+    out.innerHTML=days.filter(d=>list.some(t=>t.dia==d)).map(d=>{
+      const L=list.filter(t=>t.dia==d),hs=[...new Set(L.map(t=>t.inicio+'–'+t.fin))].sort();
+      return `<section class="grp"><h2>${esc(d)}</h2><div class="scroll"><table class="grid"><thead><tr><th>Hora</th>${rs.map(r=>`<th class="r" style="--c:${roomColor[r]}">${esc(r)}</th>`).join('')}</tr></thead><tbody>${hs.map(h=>`<tr><th>${esc(h)}</th>${rs.map(r=>`<td>${L.filter(t=>t.sala==r&&t.inicio+'–'+t.fin==h).map(t=>card(t,1)).join('')}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`}).join('');
+    return;
+  }
+  const g=new Map(),add=(k,t,ord,c)=>{if(!g.has(k))g.set(k,{ord,c,items:[]});g.get(k).items.push(t)};
+  list.forEach(t=>{
+    if(st.group=='hora')add(`${t.dia} · ${t.inicio}–${t.fin}`,t,tKey(t));
+    else if(st.group=='sala')add(t.sala,t,rooms.indexOf(t.sala),roomColor[t.sala]);
+    else if(st.group=='tema')add(t.tematica,t,themes.indexOf(t.tematica));
+    else t.aut.filter(a=>!st.author||a==st.author).forEach(a=>add(a,t,authors.indexOf(a)));
+  });
+  out.innerHTML=[...g].sort((a,b)=>a[1].ord-b[1].ord).map(([k,v])=>`<section class="grp"><h2 style="--c:${v.c||'var(--ink)'}"><i></i>${esc(k)} <span>${v.items.length}</span></h2><div class="cards">${v.items.map(t=>card(t)).join('')}</div></section>`).join('');
+}
+function open(id){
+  const t=T.find(x=>x.id==id);if(!t)return;
+  $('#dBand').style.setProperty('--c',roomColor[t.sala]);
+  $('#dBody').innerHTML=`<button class="close" type="button" id="dClose" aria-label="Cerrar">×</button>
+   <div class="meta" style="--c:${roomColor[t.sala]}"><span class="room">${esc(t.sala)}</span><span>${esc(t.dia)} · ${esc(t.inicio)}–${esc(t.fin)}</span>${t.tipo?`<span>${esc(t.tipo)}</span>`:''}</div>
+   <h2>${esc(t.titulo)}</h2>
+   <p><b>${esc(t.aut.join(', '))}</b>${t.institucion?`<br><span class="small">${esc(t.institucion)}</span>`:''}</p>
+   <span class="tag">${esc(t.tematica)}</span>
+   ${t.resumen?`<p>${esc(t.resumen)}</p>`:''}
+   <div class="row" style="margin-top:16px"><button class="btn" type="button" data-fav="${esc(t.id)}" aria-pressed="${fav.has(t.id)}">${fav.has(t.id)?'Quitar de mi agenda':'Agregar a mi agenda'}</button>
+   ${t.aut.map(a=>`<button class="btn ghost" type="button" data-auth="${esc(a)}">Más de ${esc(a)}</button>`).join('')}</div>`;
+  const d=$('#dlg');d.dataset.id=id;if(!d.open)d.showModal();
+}
+function toggleFav(id){fav.has(id)?fav.delete(id):fav.add(id);store.set('eem-agenda',[...fav]);render();const d=$('#dlg');if(d.open&&d.dataset.id==id)open(id)}
+
+document.addEventListener('click',e=>{
+  const f=e.target.closest('[data-fav]');if(f){e.stopPropagation();toggleFav(f.dataset.fav);return}
+  const r=e.target.closest('[data-room]');if(r){const k=r.dataset.room;st.rooms.has(k)?st.rooms.delete(k):st.rooms.add(k);render();return}
+  const th=e.target.closest('[data-theme-f]');if(th){const k=th.dataset.themeF;st.themes.has(k)?st.themes.delete(k):st.themes.add(k);render();return}
+  const g=e.target.closest('[data-g]');if(g){st.group=g.dataset.g;render();return}
+  const v=e.target.closest('[data-v]');if(v){st.view=v.dataset.v;render();return}
+  const a=e.target.closest('[data-auth]');if(a){st.author=a.dataset.auth;$('#fAuthor').value=st.author;$('#dlg').close();st.view='lista';render();window.scrollTo({top:$('.bar').offsetTop});return}
+  if(e.target.id=='dClose'||e.target.id=='dlg'){$('#dlg').close();return}
+  const c=e.target.closest('.card');if(c)open(c.dataset.id);
+});
+document.addEventListener('keydown',e=>{const c=e.target.closest?.('.card');if(c&&e.key=='Enter')open(c.dataset.id)});
+$('#q').addEventListener('input',e=>{st.q=e.target.value.trim();render()});
+$('#fDay').addEventListener('change',e=>{st.day=e.target.value;fillTimes();render()});
+$('#fTime').addEventListener('change',e=>{st.time=e.target.value;render()});
+$('#fAuthor').addEventListener('change',e=>{st.author=e.target.value;render()});
+$('#themes').addEventListener('change',e=>{if(e.target.id=='fRoom'){st.rooms=new Set(e.target.value?[e.target.value]:[]);render()}});
+$('#clear').addEventListener('click',()=>{Object.assign(st,{q:'',day:'',time:'',author:'',rooms:new Set(),themes:new Set()});$('#q').value='';$('#fDay').value='';$('#fAuthor').value='';fillTimes();render()});
+
+function csv(text){
+  const rows=[];let row=[],f='',q=false;text=text.replace(/^﻿/,'');
+  const sep=(text.split('\n')[0].match(/;/g)||[]).length>(text.split('\n')[0].match(/,/g)||[]).length?';':',';
+  for(let i=0;i<text.length;i++){const ch=text[i];
+    if(q){if(ch=='"'){if(text[i+1]=='"'){f+='"';i++}else q=false}else f+=ch}
+    else if(ch=='"')q=true;else if(ch==sep){row.push(f);f=''}else if(ch=='\n'){row.push(f);rows.push(row);row=[];f=''}else if(ch!='\r')f+=ch}
+  if(f||row.length){row.push(f);rows.push(row)}
+  return rows.filter(r=>r.some(x=>x.trim()));
+}
+// Plantilla separada por tabulaciones: al pegarla en Sheets cada dato cae en su columna
+const TPL=[COLS,...SAMPLE.slice(0,3)].map(r=>r.join('\t')).join('\n');
+$('#tpl').value=TPL;
+$('#copyTpl').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(TPL);$('#msg').textContent='Plantilla copiada. Pégala en la celda A1 de la hoja.'}catch(e){$('#tpl').hidden=false;$('#tpl').select();$('#msg').textContent='Selecciona y copia la plantilla de abajo.'}});
+
+function parseSheet(text){
+  const rows=csv(text);const h=rows.shift()?.map(x=>norm(x).trim().replace(/\s+/g,''))||[];
+  const idx=COLS.map(c=>h.indexOf(c));
+  if(idx[0]<0||idx[3]<0||idx[5]<0)throw new Error('columnas');
+  return rows.map(r=>idx.map(i=>i<0?'':r[i])).filter(r=>r[5]);
+}
+// Estado de la sincronización
+let lastOk=0,lastSig='',failed=false;
+function ago(){
+  const l=$('#live');
+  if(!HOJA_CSV){l.className='live';l.lastElementChild.textContent='Modo de ejemplo · sin hoja conectada';return}
+  const m=Math.floor((Date.now()-lastOk)/60000);
+  const t=!lastOk?'':m<1?'hace menos de 1 min':m==1?'hace 1 min':`hace ${m} min`;
+  l.className='live '+(failed?'err':'ok');
+  l.lastElementChild.textContent=failed?(lastOk?`Sin conexión · mostrando la versión de ${t}`:'No se pudo leer la hoja del programa'):`En vivo · revisado ${t}`;
+}
+async function sync(){
+  try{
+    const r=await fetch(HOJA_CSV+(HOJA_CSV.includes('?')?'&':'?')+'_='+Date.now(),{cache:'no-store'});
+    if(!r.ok)throw new Error(r.status);
+    const data=parseSheet(await r.text());
+    const sig=JSON.stringify(data);
+    if(sig!=lastSig){lastSig=sig;store.set('eem-cache',data);load(data,false)}
+    lastOk=Date.now();failed=false;
+  }catch(e){failed=true}
+  ago();
+}
+
+if(HOJA_CSV){
+  const c=store.get('eem-cache');
+  if(Array.isArray(c)&&c.length){lastSig=JSON.stringify(c);load(c,false)}else load(SAMPLE,true);
+  sync();setInterval(sync,REVISAR_CADA*1000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+}else load(SAMPLE,true);
+setInterval(ago,30000);ago();
+}
+</script>
+</body>
+</html>
