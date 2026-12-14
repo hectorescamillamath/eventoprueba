@@ -195,13 +195,15 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+// Google Sheets suele exportar las horas como "8:00:00" o "2:00 p. m.": se dejan siempre como "08:00" / "14:00"
+const hora=s=>{const m=String(s??'').trim().match(/^(\d{1,2})[:.h](\d{2})(?::\d{2})?\s*(?:([ap])\.?\s*m\.?)?$/i);if(!m)return String(s??'').trim();let h=+m[1];const p=(m[3]||'').toLowerCase();if(p=='p'&&h<12)h+=12;if(p=='a'&&h==12)h=0;return String(h).padStart(2,'0')+':'+m[2]};
 
 let T=[],rooms=[],themes=[],days=[],authors=[],roomColor={};
 let fav=new Set(store.get('eem-agenda')||[]);
 const st={q:'',day:'',time:'',author:'',rooms:new Set(),themes:new Set(),group:'hora',view:'lista'};
 
 function load(rows,isSample){
-  T=rows.map((r,i)=>{const o={};COLS.forEach((c,j)=>o[c]=String(r[j]??'').trim());o.id=norm(o.dia+o.inicio+o.sala+o.titulo).replace(/\W/g,'').slice(0,60)||'t'+i;o.aut=o.autores.split(/;/).map(s=>s.trim()).filter(Boolean);o.key=norm([o.titulo,o.autores,o.institucion,o.resumen,o.tematica,o.sala].join(' '));return o});
+  T=rows.map((r,i)=>{const o={};COLS.forEach((c,j)=>o[c]=String(r[j]??'').trim());o.inicio=hora(o.inicio);o.fin=hora(o.fin);o.id=norm(o.dia+o.inicio+o.sala+o.titulo).replace(/\W/g,'').slice(0,60)||'t'+i;o.aut=o.autores.split(/;/).map(s=>s.trim()).filter(Boolean);o.key=norm([o.titulo,o.autores,o.institucion,o.resumen,o.tematica,o.sala].join(' '));return o});
   const uniq=a=>[...new Set(a)];
   days=uniq(T.map(t=>t.dia));
   rooms=uniq(T.map(t=>t.sala)).sort((a,b)=>(/audit|plen/i.test(b))-(/audit|plen/i.test(a))||a.localeCompare(b,'es'));
